@@ -32,22 +32,22 @@ const LEADERSHIP: TeamMember[] = [
     ],
   },
   {
-    name: "Mrs David Oluwatoyin Justina",
+    name: "David Oluwatoyin Justina",
     role: "Project Coordinator",
     image: "/images/team/oluwatoyin-justina.jpeg",
     biography: [
-      "Mrs David Oluwatoyin Justina serves as the Project Coordinator for the Wisdom Leadership initiative, contributing to the planning, organisation and successful execution of programmes and initiatives.",
+      "David Oluwatoyin Justina serves as the Project Coordinator for the Wisdom Leadership initiative, contributing to the planning, organisation and successful execution of programmes and initiatives.",
     ],
   },
 ];
 
 const TEAM: TeamMember[] = [
   {
-    name: "Miss Aburime Faithful Otiti",
+    name: "Aburime Faithful Otiti",
     role: "Administrative Director",
     image: "/images/team/aburime-faithful-otiti.jpeg",
     biography: [
-      "Miss Aburime Faithful Otiti serves as the Administrative Director of The Wisdom Place Leadership Initiative. She oversees day-to-day operations, ensuring the team runs smoothly, efficiently, and in line with its vision. She contributes to and coordinates Strategic planning and goal setting, Operations, Budgeting and resource management, Team coordination and leadership, Policy development and compliance, Communication and stakeholder relations, Problem-solving and decision-making, and Time management and organisation.",
+      "Aburime Faithful Otiti serves as the Administrative Director of The Wisdom Place Leadership Initiative. She oversees day-to-day operations, ensuring the team runs smoothly, efficiently, and in line with its vision. She contributes to and coordinates Strategic planning and goal setting, Operations, Budgeting and resource management, Team coordination and leadership, Policy development and compliance, Communication and stakeholder relations, Problem-solving and decision-making, and Time management and organisation.",
     ],
   },
   {
