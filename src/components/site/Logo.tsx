@@ -28,7 +28,7 @@ export function Logo({ inverse = false, className }: { inverse?: boolean; classN
         <span className="xl:hidden">Wisdom Leadership Initiatives</span>
         <span className="hidden xl:flex xl:flex-col">
           <span>Wisdom</span>
-          <span>Leadership Initiative</span>
+          <span>Leadership Initiatives</span>
         </span>
       </span>
     </Link>
