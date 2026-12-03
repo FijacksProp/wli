@@ -36,7 +36,7 @@ const LEADERSHIP: TeamMember[] = [
     role: "Project Coordinator",
     image: "/images/team/oluwatoyin-justina.jpeg",
     biography: [
-      "David Oluwatoyin Justina serves as the Project Coordinator for the Wisdom Leadership initiative, contributing to the planning, organisation and successful execution of programmes and initiatives.",
+      "David Oluwatoyin Justina serves as the Project Coordinator for the Wisdom Leadership Initiatives, contributing to the planning, organisation and successful execution of programmes and initiatives.",
     ],
   },
 ];
@@ -47,7 +47,7 @@ const TEAM: TeamMember[] = [
     role: "Administrative Director",
     image: "/images/team/aburime-faithful-otiti.jpeg",
     biography: [
-      "Aburime Faithful Otiti serves as the Administrative Director of The Wisdom Place Leadership Initiative. She oversees day-to-day operations, ensuring the team runs smoothly, efficiently, and in line with its vision. She contributes to and coordinates Strategic planning and goal setting, Operations, Budgeting and resource management, Team coordination and leadership, Policy development and compliance, Communication and stakeholder relations, Problem-solving and decision-making, and Time management and organisation.",
+      "Aburime Faithful Otiti serves as the Administrative Director of The Wisdom Place Leadership Initiatives. She oversees day-to-day operations, ensuring the team runs smoothly, efficiently, and in line with its vision. She contributes to and coordinates Strategic planning and goal setting, Operations, Budgeting and resource management, Team coordination and leadership, Policy development and compliance, Communication and stakeholder relations, Problem-solving and decision-making, and Time management and organisation.",
     ],
   },
   {
@@ -74,7 +74,7 @@ const TEAM: TeamMember[] = [
     image: "/images/team/marvelous-emmanuel-akintunde.jpeg",
     biography: [
       "He serves as the Outreaches & Logistics Manager at The Wisdom Place, where he plays an important role in planning, coordinating, and executing outreach programmes and organizational activities.",
-      "He brings skills in event planning, community engagement, logistics coordination, teamwork, resource management, and problem-solving. His commitment to excellence and effective coordination help ensure that outreach activities are well-planned and successfully executed.",
+      "He brings skills in event planning, community engagement, logistics coordination, teamwork, resource management, and problem-solving. His commitment to excellence and effective coordination contributes to the successful delivery of WLI programmes and initiatives.",
     ],
   },
   {
@@ -82,7 +82,7 @@ const TEAM: TeamMember[] = [
     role: "Media and Communications Manager",
     image: "/images/team/aburime-mercy-lynette-obehi.jpeg",
     biography: [
-      "She is a media and communications professional skilled in creating, managing, and disseminating information across internal and external communication channels and the organization's digital platforms to enhance public engagement and visibility.",
+      "She is a media and communications professional skilled in creating, managing, and disseminating information across internal and external communication channels and the organization's digital platforms.",
       "Core skills include writing, editing, storytelling, digital communication, interpersonal relations, and networking.",
     ],
   },
@@ -91,7 +91,7 @@ const TEAM: TeamMember[] = [
     role: "Accountant and Finance and Procurement Officer",
     image: "/images/team/odejide-precious-jesutomi.jpeg",
     biography: [
-      "She serves as an accountant and finance and procurement officer who helps ensure that organization manages its resources with accuracy, transparency, and accountability. She handles budgeting, bookkeeping, and financial reporting with close attention to detail, and keeps costs under control through careful planning and monitoring. On the procurement side, she plans purchases, evaluates suppliers, and negotiates contracts so that every purchase of goods and services delivers real value. Backed by strong auditing and compliance knowledge, and proficient in accounting software and Excel, she keeps the organization's records accurate and its processes in line with the required standards. Reliable, organized, and committed to integrity,",
+      "She serves as an accountant and finance and procurement officer who helps ensure that organization manages its resources with accuracy, transparency, and accountability. She handles budgeting, procurement planning and financial documentation.",
     ],
   },
 ];
