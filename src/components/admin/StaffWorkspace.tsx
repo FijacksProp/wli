@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
+  CalendarCheck2,
+  Download,
   FileText,
   Headphones,
   LayoutDashboard,
@@ -24,24 +26,35 @@ import {
   deleteResource,
   listBlogPosts,
   listCrmEnquiries,
+  listEventRegistrations,
   listNewsletterSubscribers,
   listResources,
   saveBlogPost,
   saveResource,
   updateCrmEnquiry,
+  updateEventRegistration,
   uploadContentFile,
   type BlogBlock,
   type BlogBlockType,
   type BlogPost,
   type CrmEnquiry,
+  type CrmEventRegistration,
   type CrmSession,
+  type EventRegistrationStatus,
   type NewsletterSubscriber,
   type WliBookCategory,
   type WliResource,
 } from "@/lib/crm-api";
+import { downloadCsv } from "@/lib/csv";
 import { unsubscribeNewsletterSubscriber } from "@/lib/newsletter-server";
 
-type Section = "overview" | "enquiries" | "blog" | "resources" | "newsletter";
+type Section =
+  | "overview"
+  | "registrations"
+  | "enquiries"
+  | "blog"
+  | "resources"
+  | "newsletter";
 type ResourceType = WliResource["type"];
 const statuses: CrmEnquiry["status"][] = [
   "new",
@@ -56,6 +69,18 @@ const statusLabels: Record<CrmEnquiry["status"], string> = {
   waiting: "Waiting",
   resolved: "Resolved",
   archived: "Archived",
+};
+const registrationStatuses: EventRegistrationStatus[] = [
+  "registered",
+  "confirmed",
+  "checked_in",
+  "cancelled",
+];
+const registrationStatusLabels: Record<EventRegistrationStatus, string> = {
+  registered: "Registered",
+  confirmed: "Confirmed",
+  checked_in: "Checked in",
+  cancelled: "Cancelled",
 };
 const resourceNames: Record<ResourceType, string> = {
   book: "Books",
@@ -72,6 +97,9 @@ export function StaffWorkspace({
 }) {
   const [section, setSection] = useState<Section>("overview");
   const [enquiries, setEnquiries] = useState<CrmEnquiry[]>([]);
+  const [registrations, setRegistrations] = useState<CrmEventRegistration[]>(
+    [],
+  );
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [resources, setResources] = useState<WliResource[]>([]);
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
@@ -90,14 +118,16 @@ export function StaffWorkspace({
       listBlogPosts(session),
       listResources(session),
       listNewsletterSubscribers(session),
+      listEventRegistrations(session),
     ])
-      .then(([e, p, r, n]) => {
+      .then(([e, p, r, n, reg]) => {
         if (cancelled) return;
         if (e.status === "fulfilled") setEnquiries(e.value);
         if (p.status === "fulfilled") setPosts(p.value);
         if (r.status === "fulfilled") setResources(r.value);
         if (n.status === "fulfilled") setSubscribers(n.value);
-        const failures = [e, p, r, n].filter(
+        if (reg.status === "fulfilled") setRegistrations(reg.value);
+        const failures = [e, p, r, n, reg].filter(
           (item): item is PromiseRejectedResult => item.status === "rejected",
         );
         if (failures.length)
@@ -115,6 +145,7 @@ export function StaffWorkspace({
 
   const nav: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "registrations", label: "Registrations", icon: CalendarCheck2 },
     { id: "enquiries", label: "Enquiries", icon: FileText },
     { id: "blog", label: "Blog", icon: Newspaper },
     { id: "resources", label: "Resources", icon: BookOpen },
@@ -175,10 +206,22 @@ export function StaffWorkspace({
         {!loading && section === "overview" && (
           <Overview
             enquiries={enquiries}
+            registrations={registrations}
             posts={posts}
             resources={resources}
             subscribers={subscribers.length}
             onNavigate={setSection}
+          />
+        )}
+        {!loading && section === "registrations" && (
+          <EventRegistrationsSection
+            registrations={registrations}
+            session={session}
+            onUpdate={(item) =>
+              setRegistrations((list) =>
+                list.map((x) => (x.id === item.id ? item : x)),
+              )
+            }
           />
         )}
         {!loading && section === "enquiries" && (
@@ -226,18 +269,26 @@ export function StaffWorkspace({
 
 function Overview({
   enquiries,
+  registrations,
   posts,
   resources,
   subscribers,
   onNavigate,
 }: {
   enquiries: CrmEnquiry[];
+  registrations: CrmEventRegistration[];
   posts: BlogPost[];
   resources: WliResource[];
   subscribers: number;
   onNavigate: (s: Section) => void;
 }) {
   const counts = [
+    {
+      label: "Event registrations",
+      value: registrations.filter((r) => r.status !== "cancelled").length,
+      icon: CalendarCheck2,
+      section: "registrations" as const,
+    },
     {
       label: "Open enquiries",
       value: enquiries.filter(
@@ -269,9 +320,9 @@ function Overview({
     <section className="min-w-0 max-w-full overflow-x-clip pt-7">
       <h2 className="text-xl font-semibold">Workspace overview</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Your latest enquiries and published WLI content.
+        Your latest event registrations, enquiries, and published WLI content.
       </p>
-      <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {counts.map(({ label, value, icon: Icon, section }) => (
           <button
             key={label}
@@ -359,26 +410,17 @@ function NewsletterSection({
       .includes(query.toLowerCase()),
   );
   const exportCsv = () => {
-    const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
-    const rows = [
+    downloadCsv(
+      "wli-newsletter-subscribers.csv",
       ["Name", "Email", "Consent date", "Brevo sync status", "Subscribed at"],
-      ...filtered.map((item) => [
+      filtered.map((item) => [
         item.name ?? "",
         item.email,
         item.consent_at,
         item.brevo_status,
         item.created_at,
       ]),
-    ];
-    const csv = rows.map((row) => row.map(quote).join(",")).join("\r\n");
-    const url = URL.createObjectURL(
-      new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }),
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "wli-newsletter-subscribers.csv";
-    link.click();
-    URL.revokeObjectURL(url);
   };
   return (
     <section className="min-w-0 max-w-full overflow-x-clip pt-7">
@@ -490,11 +532,15 @@ function NewsletterSection({
 }
 
 function StatusBadge({ status }: { status: string }) {
+  const green = ["published", "resolved", "confirmed", "checked_in"].includes(
+    status,
+  );
+  const purple = ["new", "registered"].includes(status);
   return (
     <span
-      className={`inline-flex h-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${status === "published" || status === "resolved" ? "bg-emerald-50 text-emerald-800" : status === "new" ? "bg-purple-50 text-purple-800" : "bg-neutral-100 text-neutral-700"}`}
+      className={`inline-flex h-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${green ? "bg-emerald-50 text-emerald-800" : purple ? "bg-purple-50 text-purple-800" : "bg-neutral-100 text-neutral-700"}`}
     >
-      {status.replace("_", " ")}
+      {status.replaceAll("_", " ")}
     </span>
   );
 }
@@ -562,6 +608,36 @@ function Enquiries({
               </option>
             ))}
           </select>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!filtered.length}
+            onClick={() =>
+              downloadCsv(
+                "wli-enquiries.csv",
+                [
+                  "Name",
+                  "Email",
+                  "Phone",
+                  "Message",
+                  "Status",
+                  "Internal Notes",
+                  "Received At",
+                ],
+                filtered.map((item) => [
+                  item.name,
+                  item.email,
+                  item.phone ?? "",
+                  item.message,
+                  item.status,
+                  item.internal_notes,
+                  item.created_at,
+                ]),
+              )
+            }
+          >
+            <Download className="size-4" aria-hidden /> Export CSV
+          </Button>
         </div>
       </div>
       <div className="mt-5 overflow-x-auto rounded-lg border border-border bg-white">
@@ -753,6 +829,432 @@ function EnquiryDetail({
               } catch (e) {
                 setError(
                   e instanceof Error ? e.message : "Could not save enquiry.",
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function EventRegistrationsSection({
+  registrations,
+  session,
+  onUpdate,
+}: {
+  registrations: CrmEventRegistration[];
+  session: CrmSession;
+  onUpdate: (item: CrmEventRegistration) => void;
+}) {
+  const [selected, setSelected] = useState<CrmEventRegistration | null>(null);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [eventFilter, setEventFilter] = useState("all");
+
+  const eventOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of registrations) {
+      if (!map.has(item.event_slug)) map.set(item.event_slug, item.event_name);
+    }
+    return Array.from(map.entries());
+  }, [registrations]);
+
+  const filtered = useMemo(
+    () =>
+      registrations.filter((item) => {
+        if (statusFilter !== "all" && item.status !== statusFilter)
+          return false;
+        if (eventFilter !== "all" && item.event_slug !== eventFilter)
+          return false;
+        if (!query.trim()) return true;
+        const haystack =
+          `${item.full_name} ${item.email} ${item.phone} ${item.school} ${item.class_level} ${item.address} ${item.gender} ${item.age} ${item.event_name}`.toLowerCase();
+        return haystack.includes(query.trim().toLowerCase());
+      }),
+    [registrations, statusFilter, eventFilter, query],
+  );
+
+  const exportCsv = () => {
+    const filename =
+      eventFilter === "all"
+        ? "wli-event-registrations.csv"
+        : `wli-${eventFilter}-registrations.csv`;
+    downloadCsv(
+      filename,
+      [
+        "Event",
+        "Full Name",
+        "Gender",
+        "Age",
+        "Email",
+        "Phone",
+        "School / Organization",
+        "Class Level",
+        "Address",
+        "Questions / Notes",
+        "Status",
+        "Internal Notes",
+        "Registered At",
+      ],
+      filtered.map((item) => [
+        item.event_name,
+        item.full_name,
+        item.gender,
+        item.age,
+        item.email,
+        item.phone,
+        item.school,
+        item.class_level,
+        item.address,
+        item.notes,
+        registrationStatusLabels[item.status] ?? item.status,
+        item.internal_notes,
+        item.created_at,
+      ]),
+    );
+  };
+
+  return (
+    <section className="min-w-0 max-w-full overflow-x-clip pt-7">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h2 className="text-2xl font-medium text-purple">
+            Event registrations
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Inspect participant details, update confirmation/check-in status,
+            and export CSV lists.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={exportCsv}
+          disabled={!filtered.length}
+        >
+          <Download className="size-4" aria-hidden /> Export CSV
+        </Button>
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search
+            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, school, email, phone, address"
+            className="h-10 w-full pl-9"
+          />
+          <span className="sr-only">Search event registrations</span>
+        </label>
+        {eventOptions.length > 1 && (
+          <select
+            aria-label="Filter by event"
+            value={eventFilter}
+            onChange={(e) => setEventFilter(e.target.value)}
+            className="h-10 rounded-md border border-input bg-white px-3 text-sm"
+          >
+            <option value="all">All events</option>
+            {eventOptions.map(([slug, name]) => (
+              <option key={slug} value={slug}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="Filter by registration status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-10 rounded-md border border-input bg-white px-3 text-sm"
+        >
+          <option value="all">All statuses</option>
+          {registrationStatuses.map((s) => (
+            <option key={s} value={s}>
+              {registrationStatusLabels[s]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <p className="mt-4 text-sm text-muted-foreground">
+        {filtered.length} registration{filtered.length === 1 ? "" : "s"}
+      </p>
+
+      <div className="mt-3 overflow-x-auto rounded-lg border border-border bg-white">
+        <table className="w-full min-w-[820px] text-left text-sm">
+          <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Participant</th>
+              <th className="px-4 py-3 font-semibold">Contact</th>
+              <th className="px-4 py-3 font-semibold">School &amp; Class</th>
+              <th className="px-4 py-3 font-semibold">Address</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">Registered</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {filtered.map((item) => (
+              <tr
+                key={item.id}
+                tabIndex={0}
+                onClick={() => setSelected(item)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelected(item);
+                  }
+                }}
+                className="cursor-pointer hover:bg-purple-50/40 focus:bg-purple-50/40"
+              >
+                <td className="max-w-56 px-4 py-3">
+                  <span className="block truncate font-semibold">
+                    {item.full_name}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.gender} · Age {item.age}
+                  </span>
+                </td>
+                <td className="max-w-52 px-4 py-3">
+                  <span className="block truncate">{item.email}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.phone}
+                  </span>
+                </td>
+                <td className="max-w-52 px-4 py-3">
+                  <span className="block truncate font-medium">
+                    {item.school}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.class_level}
+                  </span>
+                </td>
+                <td className="max-w-56 px-4 py-3">
+                  <span className="line-clamp-2 text-muted-foreground">
+                    {item.address}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  <StatusBadge status={item.status} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                  {new Date(item.created_at).toLocaleDateString()}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length === 0 && (
+          <p className="p-8 text-center text-sm text-muted-foreground">
+            No event registrations match your filters.
+          </p>
+        )}
+      </div>
+
+      {selected && (
+        <RegistrationDetail
+          registration={selected}
+          session={session}
+          onClose={() => setSelected(null)}
+          onSaved={(updated) => {
+            onUpdate(updated);
+            setSelected(updated);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function RegistrationDetail({
+  registration,
+  session,
+  onClose,
+  onSaved,
+}: {
+  registration: CrmEventRegistration;
+  session: CrmSession;
+  onClose: () => void;
+  onSaved: (item: CrmEventRegistration) => void;
+}) {
+  const [status, setStatus] = useState(registration.status);
+  const [notes, setNotes] = useState(registration.internal_notes);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setStatus(registration.status);
+    setNotes(registration.internal_notes);
+  }, [registration]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="registration-detail-title"
+        className="h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-7"
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="eyebrow">{registration.event_name}</p>
+            <h3
+              id="registration-detail-title"
+              className="mt-2 text-2xl font-medium text-purple"
+            >
+              {registration.full_name}
+            </h3>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close registration"
+            className="rounded-md p-2 hover:bg-neutral-100"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-1 text-sm">
+          <a
+            className="block text-primary underline"
+            href={`mailto:${registration.email}`}
+          >
+            {registration.email}
+          </a>
+          <a
+            className="block text-primary underline"
+            href={`tel:${registration.phone}`}
+          >
+            {registration.phone}
+          </a>
+          <time className="block pt-2 text-xs text-muted-foreground">
+            Registered {new Date(registration.created_at).toLocaleString()}
+          </time>
+        </div>
+
+        <dl className="mt-6 grid gap-4 rounded-lg bg-neutral-50 p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Gender
+            </dt>
+            <dd className="mt-1 font-medium text-foreground">
+              {registration.gender}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Age
+            </dt>
+            <dd className="mt-1 font-medium text-foreground">
+              {registration.age}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              School / Organization
+            </dt>
+            <dd className="mt-1 font-medium text-foreground">
+              {registration.school}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Class / Grade Level
+            </dt>
+            <dd className="mt-1 font-medium text-foreground">
+              {registration.class_level}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Address
+            </dt>
+            <dd className="mt-1 font-medium text-foreground">
+              {registration.address}
+            </dd>
+          </div>
+          {registration.notes && (
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Participant Notes
+              </dt>
+              <dd className="mt-1 whitespace-pre-wrap text-foreground">
+                {registration.notes}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        <div className="mt-6 space-y-4">
+          <label className="block text-sm font-semibold">
+            Status
+            <select
+              value={status}
+              onChange={(e) =>
+                setStatus(e.target.value as EventRegistrationStatus)
+              }
+              className="mt-2 h-11 w-full rounded-md border border-input bg-white px-3 font-normal"
+            >
+              {registrationStatuses.map((s) => (
+                <option key={s} value={s}>
+                  {registrationStatusLabels[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
+            Internal notes
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={4}
+              maxLength={5000}
+              className="mt-2"
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button
+            disabled={
+              busy ||
+              (status === registration.status &&
+                notes === registration.internal_notes)
+            }
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                const [updated] = await updateEventRegistration(
+                  session,
+                  registration.id,
+                  {
+                    status,
+                    internal_notes: notes,
+                  },
+                );
+                if (updated) onSaved(updated);
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "Could not save registration.",
                 );
               } finally {
                 setBusy(false);

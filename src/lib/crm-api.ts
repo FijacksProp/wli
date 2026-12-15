@@ -28,6 +28,31 @@ export type CrmEnquiry = {
   updated_at: string;
 };
 
+export type EventRegistrationStatus =
+  | "registered"
+  | "confirmed"
+  | "checked_in"
+  | "cancelled";
+
+export type CrmEventRegistration = {
+  id: string;
+  event_slug: string;
+  event_name: string;
+  full_name: string;
+  gender: string;
+  age: number;
+  email: string;
+  phone: string;
+  school: string;
+  class_level: string;
+  address: string;
+  notes: string;
+  status: EventRegistrationStatus;
+  internal_notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type BlogBlockType =
   "heading" | "paragraph" | "image" | "quote" | "list" | "callout";
 export type BlogBlock = {
@@ -240,6 +265,92 @@ export function submitCrmEnquiry(enquiry: {
     headers: { Prefer: "return=minimal" },
     body: JSON.stringify({ ...enquiry, source: "website" }),
   });
+}
+
+export async function listEventRegistrations(session: CrmSession) {
+  const pageSize = 500;
+  const registrations: CrmEventRegistration[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await api<CrmEventRegistration[]>(
+      `/rest/v1/wli_event_registrations?select=id,event_slug,event_name,full_name,gender,age,email,phone,school,class_level,address,notes,status,internal_notes,created_at,updated_at&order=created_at.desc&limit=${pageSize}&offset=${offset}`,
+      {},
+      session.access_token,
+    );
+    registrations.push(...page);
+    if (page.length < pageSize) return registrations;
+  }
+}
+
+export function updateEventRegistration(
+  session: CrmSession,
+  id: string,
+  updates: Pick<CrmEventRegistration, "status" | "internal_notes">,
+) {
+  return api<CrmEventRegistration[]>(
+    `/rest/v1/wli_event_registrations?id=eq.${encodeURIComponent(id)}&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(updates),
+    },
+    session.access_token,
+  );
+}
+
+export async function submitEventRegistration(registration: {
+  event_slug: string;
+  event_name: string;
+  full_name: string;
+  gender: string;
+  age: number;
+  email: string;
+  phone: string;
+  school: string;
+  class_level: string;
+  address: string;
+  notes: string;
+}) {
+  const { apiUrl, anonKey } = requireConfig();
+  const response = await fetch(`${apiUrl}/rest/v1/wli_event_registrations`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify({ ...registration, source: "website" }),
+  });
+  if (response.ok) return;
+
+  const details = await response.json().catch(() => null);
+  const message =
+    typeof details?.message === "string" ? details.message : "";
+  const isMissingTable =
+    response.status === 404 ||
+    details?.code === "PGRST205" ||
+    message.includes("wli_event_registrations");
+
+  if (isMissingTable) {
+    // Fallback to crm_enquiries until the wli_event_registrations migration is applied.
+    const fallbackLines = [
+      `[Event Registration: ${registration.event_name}]`,
+      `Gender: ${registration.gender}`,
+      `Age: ${registration.age}`,
+      `School / Organization: ${registration.school}`,
+      `Class / Grade Level: ${registration.class_level}`,
+      `Address: ${registration.address}`,
+    ];
+    if (registration.notes) fallbackLines.push(`Notes: ${registration.notes}`);
+    return submitCrmEnquiry({
+      name: registration.full_name,
+      email: registration.email,
+      phone: registration.phone,
+      message: fallbackLines.join("\n").slice(0, 2000),
+    });
+  }
+
+  throw new Error(message || "The registration could not be submitted.");
 }
 
 function publicQuery<T>(path: string) {

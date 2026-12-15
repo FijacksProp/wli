@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Menu } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Menu } from "lucide-react";
 import { useState } from "react";
 
 import { Logo } from "@/components/site/Logo";
@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { NAV, ORG } from "@/lib/content";
+import { FEATURED_EVENT_PROGRAM, NAV, ORG } from "@/lib/content";
+import { scrollToElement } from "@/lib/utils";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -80,9 +81,32 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Button asChild className="hidden xl:inline-flex">
-            <Link to="/programs">Explore Resources</Link>
-          </Button>
+          <Link
+            to="/programs/$slug"
+            params={{ slug: FEATURED_EVENT_PROGRAM.slug }}
+            hash="register"
+            onClick={(event) => {
+              if (pathname === `/programs/${FEATURED_EVENT_PROGRAM.slug}`) {
+                event.preventDefault();
+                scrollToElement("register");
+              }
+            }}
+            aria-label={`${FEATURED_EVENT_PROGRAM.name} — ${FEATURED_EVENT_PROGRAM.event.month} (${FEATURED_EVENT_PROGRAM.event.ctaLabel})`}
+            className="group hidden items-stretch overflow-hidden rounded-md border border-primary/35 bg-tint text-xs font-semibold text-purple shadow-[0_6px_18px_-12px_var(--color-purple)] transition-[border-color,background-color,color,transform] hover:-translate-y-0.5 hover:border-primary hover:bg-purple-deep hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:inline-flex"
+          >
+            <span className="flex items-center border-r border-primary/25 bg-primary px-2.5 py-2 text-[10px] font-bold tracking-[0.14em] text-white uppercase transition-colors group-hover:border-white/20 group-hover:bg-brand-purple">
+              Jan ’27
+            </span>
+            <span className="flex items-center gap-1.5 px-3 py-2 whitespace-nowrap">
+              <span className="font-display text-[13px] font-semibold tracking-tight">
+                {FEATURED_EVENT_PROGRAM.event.shortTitle}
+              </span>
+              <ArrowUpRight
+                className="size-3.5 text-primary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-purple-muted"
+                aria-hidden
+              />
+            </span>
+          </Link>
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="outline" size="icon" className="xl:hidden" aria-label="Open menu">
@@ -110,10 +134,28 @@ export function SiteHeader() {
                   ))}
                 </ul>
               </nav>
-              <div className="border-t border-border p-6">
-                <Button asChild size="lg" className="w-full">
-                  <Link to="/programs" onClick={() => setOpen(false)}>
-                    Explore Resources
+              <div className="border-t border-border bg-tint p-6">
+                <p className="text-[11px] font-bold tracking-[0.12em] text-primary uppercase">
+                  {FEATURED_EVENT_PROGRAM.event.badge}
+                </p>
+                <p className="mt-1 font-display text-lg font-medium text-purple">
+                  {FEATURED_EVENT_PROGRAM.name}
+                </p>
+                <Button asChild size="lg" className="mt-3 w-full">
+                  <Link
+                    to="/programs/$slug"
+                    params={{ slug: FEATURED_EVENT_PROGRAM.slug }}
+                    hash="register"
+                    onClick={(event) => {
+                      setOpen(false);
+                      if (pathname === `/programs/${FEATURED_EVENT_PROGRAM.slug}`) {
+                        event.preventDefault();
+                        window.setTimeout(() => scrollToElement("register"), 150);
+                      }
+                    }}
+                  >
+                    {FEATURED_EVENT_PROGRAM.event.ctaLabel}
+                    <ArrowUpRight />
                   </Link>
                 </Button>
                 <a

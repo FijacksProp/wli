@@ -14,4 +14,12 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches the Next Gen Leadership Conference page", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/programs/next-gen-leadership-conference");
+
+    expect(matches.at(-1)?.routeId).toBe("/programs/$slug");
+  });
 });

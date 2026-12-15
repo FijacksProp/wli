@@ -115,6 +115,21 @@ export const SERVICES: ServiceArea[] = [
   },
 ];
 
+export type ProgramEvent = {
+  badge: string;
+  shortTitle: string;
+  month: string;
+  date: string;
+  venue: string;
+  heroImage?: string;
+  highlights: string[];
+  comingSoonLabel: string;
+  advertHeadline: string;
+  advertBody: string;
+  ctaLabel: string;
+  registrationNote: string;
+};
+
 export type Program = {
   slug: string;
   name: string;
@@ -126,6 +141,7 @@ export type Program = {
   expect: string[];
   confirmed: boolean;
   photoLabel: string;
+  event?: ProgramEvent;
 };
 
 export const PROGRAMS: Program[] = [
@@ -153,12 +169,13 @@ export const PROGRAMS: Program[] = [
   {
     slug: "next-gen-leadership-conference",
     name: "The Next Gen Leadership Conference",
-    format: "Conference",
+    format: "Upcoming Conference · January 2027",
     summary:
       "A conference for secondary school students on leading themselves and others with confidence and integrity.",
     overview: [
       "The Next Gen Leadership Conference is for secondary school students. It focuses on leading themselves and others with confidence and integrity.",
       "It aims to raise capable leaders committed to building a better society.",
+      "The upcoming edition takes place in January 2027, bringing students, educators, and mentors together as full programme details are finalized.",
     ],
     audience: "Secondary school students",
     expect: [
@@ -168,6 +185,26 @@ export const PROGRAMS: Program[] = [
     ],
     confirmed: true,
     photoLabel: "Next Gen Leadership Conference",
+    event: {
+      badge: "January 2027 Event",
+      shortTitle: "Next Gen Conference",
+      month: "January, 2027",
+      date: "January, 2027",
+      venue: "Ilorin, Kwara State",
+      heroImage:
+        "https://images.unsplash.com/photo-1665827491321-ce05d75c6a32?auto=format&fit=crop&fm=jpg&q=85&w=2000",
+      highlights: [
+        "Keynote and plenary sessions on character, confidence, and purposeful leadership",
+        "Practical self-leadership and mindset workshops tailored for secondary school students",
+      ],
+      comingSoonLabel: "Speakers & full schedule — more info coming soon",
+      advertHeadline: "The Next Gen Leadership Conference",
+      advertBody:
+        "Equipping secondary school students to lead themselves and others with confidence and integrity this January.",
+      ctaLabel: "Register Now",
+      registrationNote:
+        "Exact dates, time, and full programme details will be shared with registered attendees ahead of the conference.",
+    },
   },
   {
     slug: "mordecai-project",
@@ -191,6 +228,10 @@ export const PROGRAMS: Program[] = [
 ];
 
 export const getProgram = (slug: string) => PROGRAMS.find((p) => p.slug === slug);
+
+export const FEATURED_EVENT_PROGRAM = PROGRAMS.find(
+  (p): p is Program & { event: ProgramEvent } => p.slug === "next-gen-leadership-conference" && Boolean(p.event),
+)!;
 
 export type ResourceCategory =
   | "Success Scrolls"
