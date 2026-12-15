@@ -113,12 +113,12 @@ export function SiteHeader() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="flex w-[88vw] max-w-sm flex-col gap-0 p-0">
-              <div className="border-b border-border px-6 py-5">
+            <SheetContent side="right" className="flex h-dvh max-h-dvh w-[88vw] max-w-sm flex-col gap-0 overflow-y-auto p-0">
+              <div className="shrink-0 border-b border-border px-5 py-4">
                 <SheetTitle className="font-display text-lg text-purple">Menu</SheetTitle>
                 <SheetDescription className="text-xs">{ORG.tagline}</SheetDescription>
               </div>
-              <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-3 py-4">
+              <nav aria-label="Mobile" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
                 <ul className="flex flex-col">
                   {NAV.map((item) => (
                     <li key={item.to}>
@@ -134,7 +134,7 @@ export function SiteHeader() {
                   ))}
                 </ul>
               </nav>
-              <div className="border-t border-border bg-tint p-6">
+              <div className="shrink-0 border-t border-border bg-tint px-5 py-4">
                 <p className="text-[11px] font-bold tracking-[0.12em] text-primary uppercase">
                   {FEATURED_EVENT_PROGRAM.event.badge}
                 </p>
@@ -160,7 +160,7 @@ export function SiteHeader() {
                 </Button>
                 <a
                   href={`mailto:${ORG.email}`}
-                  className="mt-4 block break-all text-center text-sm text-muted-foreground hover:text-primary"
+                  className="mt-3 block break-all text-center text-sm text-muted-foreground hover:text-primary"
                 >
                   {ORG.email}
                 </a>
