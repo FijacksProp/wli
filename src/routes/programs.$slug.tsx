@@ -167,12 +167,7 @@ function ProgramDetail() {
 
           {event && (
             <div className="rounded-xl border border-border bg-tint p-6 sm:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="eyebrow">{event.badge}</p>
-                <span className="text-xs font-medium text-muted-foreground">
-                  Details updated as confirmed
-                </span>
-              </div>
+              <p className="eyebrow">{event.badge}</p>
               <h2 className="mt-3 text-3xl font-medium text-purple">Event schedule & details</h2>
               <dl className="mt-6 grid gap-4 sm:grid-cols-2">
                 <div className="rounded-lg border border-border bg-card p-4">

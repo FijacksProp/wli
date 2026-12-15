@@ -261,7 +261,7 @@ export function EventRegistrationForm({
             <div>
               <p className="eyebrow">Conference registration</p>
               <h2 className="mt-3 text-3xl font-medium text-purple">
-                Reserve a seat for {eventMonth}
+                Register for {eventName}
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
                 {registrationNote}

@@ -197,13 +197,13 @@ export const PROGRAMS: Program[] = [
         "Keynote and plenary sessions on character, confidence, and purposeful leadership",
         "Practical self-leadership and mindset workshops tailored for secondary school students",
       ],
-      comingSoonLabel: "Speakers & full schedule — more info coming soon",
+      comingSoonLabel: "Speakers & session schedule",
       advertHeadline: "The Next Gen Leadership Conference",
       advertBody:
         "Equipping secondary school students to lead themselves and others with confidence and integrity this January.",
       ctaLabel: "Register Now",
       registrationNote:
-        "Exact dates, time, and full programme details will be shared with registered attendees ahead of the conference.",
+        "Complete the form below to register for The Next Gen Leadership Conference in Ilorin, Kwara State.",
     },
   },
   {
