@@ -115,15 +115,23 @@ export const SERVICES: ServiceArea[] = [
   },
 ];
 
+export type EventSpeaker = {
+  name: string;
+  role: string;
+  photo: string;
+};
+
 export type ProgramEvent = {
   badge: string;
   shortTitle: string;
   month: string;
   date: string;
+  time: string;
   venue: string;
-  heroImage?: string;
+  flyerImage?: string;
+  tagline?: string;
+  speakers: EventSpeaker[];
   highlights: string[];
-  comingSoonLabel: string;
   advertHeadline: string;
   advertBody: string;
   ctaLabel: string;
@@ -169,13 +177,13 @@ export const PROGRAMS: Program[] = [
   {
     slug: "next-gen-leadership-conference",
     name: "The Next Gen Leadership Conference",
-    format: "Upcoming Conference · January 2027",
+    format: "Conference · 27th January, 2027",
     summary:
       "A conference for secondary school students on leading themselves and others with confidence and integrity.",
     overview: [
       "The Next Gen Leadership Conference is for secondary school students. It focuses on leading themselves and others with confidence and integrity.",
       "It aims to raise capable leaders committed to building a better society.",
-      "The upcoming edition takes place in January 2027, bringing students, educators, and mentors together as full programme details are finalized.",
+      "Join us on 27th January, 2027 at Hillcity Hall, Graceland Tanke, Ilorin as emerging leaders gather to learn from seasoned founders, business leaders, and public servants.",
     ],
     audience: "Secondary school students",
     expect: [
@@ -186,24 +194,42 @@ export const PROGRAMS: Program[] = [
     confirmed: true,
     photoLabel: "Next Gen Leadership Conference",
     event: {
-      badge: "January 2027 Event",
+      badge: "27th January, 2027 · 10:00 AM",
       shortTitle: "Next Gen Conference",
-      month: "January, 2027",
-      date: "January, 2027",
-      venue: "Ilorin, Kwara State",
-      heroImage:
-        "https://images.unsplash.com/photo-1665827491321-ce05d75c6a32?auto=format&fit=crop&fm=jpg&q=85&w=2000",
+      month: "27th January, 2027",
+      date: "27th January, 2027",
+      time: "10:00 AM Prompt",
+      venue: "Hillcity Hall, Graceland Tanke, Ilorin",
+      flyerImage: "/images/events/next-gen-leadership-conference-flyer.jpg",
+      tagline:
+        "Every remarkable leadership journey begins with a single decision to step forward.",
+      speakers: [
+        {
+          name: "Davids Oluwaseye",
+          role: "Founder, Wisdom Leadership Initiatives",
+          photo: "/images/events/speaker-davids-oluwaseye.jpg",
+        },
+        {
+          name: "Funmilola Bello",
+          role: "CEO, Opulent Ceramics",
+          photo: "/images/events/speaker-funmilola-bello.jpg",
+        },
+        {
+          name: "Hon. Olushola Odetundun",
+          role: "Member, Kwara State House of Assembly",
+          photo: "/images/events/speaker-olushola-odetundun.jpg",
+        },
+      ],
       highlights: [
         "Keynote and plenary sessions on character, confidence, and purposeful leadership",
         "Practical self-leadership and mindset workshops tailored for secondary school students",
       ],
-      comingSoonLabel: "Speakers & session schedule",
       advertHeadline: "The Next Gen Leadership Conference",
       advertBody:
-        "Equipping secondary school students to lead themselves and others with confidence and integrity this January.",
+        "Equipping secondary school students to lead themselves and others with confidence and integrity on 27th January, 2027 in Ilorin.",
       ctaLabel: "Register Now",
       registrationNote:
-        "Complete the form below to register for The Next Gen Leadership Conference in Ilorin, Kwara State.",
+        "Complete the form below to register for The Next Gen Leadership Conference on 27th January, 2027 at Hillcity Hall, Graceland Tanke, Ilorin.",
     },
   },
   {

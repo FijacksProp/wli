@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, CalendarDays, Facebook, Instagram, MapPin, Users } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, Clock, Facebook, Instagram, MapPin } from "lucide-react";
 
 import { ContactCta } from "@/components/site/ContactCta";
 import { NewsletterSignup } from "@/components/site/NewsletterSignup";
@@ -118,7 +118,7 @@ function HomePage() {
                   <CalendarDays className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                   <div>
                     <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                      When
+                      Date
                     </dt>
                     <dd className="mt-0.5 font-medium text-purple">
                       <Copy text={FEATURED_EVENT_PROGRAM.event.date} />
@@ -126,13 +126,13 @@ function HomePage() {
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <Users className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                  <Clock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                   <div>
                     <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                      Intended audience
+                      Time
                     </dt>
                     <dd className="mt-0.5 font-medium text-purple">
-                      {FEATURED_EVENT_PROGRAM.audience}
+                      {FEATURED_EVENT_PROGRAM.event.time}
                     </dd>
                   </div>
                 </div>
