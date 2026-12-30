@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpen,
   CalendarCheck2,
@@ -273,6 +274,11 @@ export function StaffWorkspace({
       </div>
     </main>
   );
+}
+
+function OverlayPortal({ children }: { children: ReactNode }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(children, document.body);
 }
 
 function Overview({
@@ -734,16 +740,17 @@ function EnquiryDetail({
     setNotes(enquiry.internal_notes);
   }, [enquiry]);
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="enquiry-title"
+    <OverlayPortal>
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-black/40"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="enquiry-title"
         className="h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-7"
       >
         <div className="flex items-start justify-between">
@@ -847,7 +854,8 @@ function EnquiryDetail({
           </Button>
         </div>
       </section>
-    </div>
+      </div>
+    </OverlayPortal>
   );
 }
 
@@ -1300,16 +1308,17 @@ function RegistrationDetail({
   }, [registration]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="registration-detail-title"
+    <OverlayPortal>
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-black/40"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="registration-detail-title"
         className="h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-7"
       >
         <div className="flex items-start justify-between">
@@ -1494,7 +1503,8 @@ function RegistrationDetail({
           </div>
         </div>
       </section>
-    </div>
+      </div>
+    </OverlayPortal>
   );
 }
 
@@ -1671,11 +1681,12 @@ function BlogEditor({
   const upload = async (file: File, folder: "blog" | "covers") =>
     uploadContentFile(session, file, folder);
   return (
-    <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-black/50 p-2 sm:p-6">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="blog-editor-title"
+    <OverlayPortal>
+      <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-black/50 p-2 sm:p-6">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="blog-editor-title"
         className="my-auto w-full max-w-5xl rounded-xl bg-white shadow-2xl"
       >
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-white px-5 py-4 sm:px-7">
@@ -2006,7 +2017,8 @@ function BlogEditor({
           </form>
         )}
       </section>
-    </div>
+      </div>
+    </OverlayPortal>
   );
 }
 
@@ -2381,11 +2393,12 @@ function ResourceEditor({
     setCoverImagePath(uploaded.path);
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-3">
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="resource-form-title"
+    <OverlayPortal>
+      <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-3">
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resource-form-title"
         onSubmit={async (event) => {
           event.preventDefault();
           if (type === "video" && !isYouTubeUrl(externalUrl)) {
@@ -2641,7 +2654,8 @@ function ResourceEditor({
           </Button>
         </div>
       </form>
-    </div>
+      </div>
+    </OverlayPortal>
   );
 }
 
