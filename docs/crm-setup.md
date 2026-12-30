@@ -16,6 +16,7 @@ In the Supabase SQL Editor, run these files in this order:
 4. `supabase/migrations/202611140003_book_categories.sql`
 5. `supabase/migrations/202611270001_newsletter.sql`
 6. `supabase/migrations/202612130001_event_registrations.sql`
+7. `supabase/migrations/202612300001_event_attendance_and_safeguards.sql`
 
 The first migration creates staff and enquiry tables. The second creates the blog and resource tables, adds public read and staff management policies, creates the private `wli-content` Storage bucket (100 MB maximum per file) with published-content-only signed access, and inserts the current book and video catalogue. The existing PDFs initially continue to use their project URLs so visitors can read them immediately.
 
@@ -32,7 +33,7 @@ Any active WLI staff account can work enquiries and manage blog posts/resources.
 
 ## 4. Use the workspace
 
-Visit `/admin` and sign in. The workspace has Overview, Registrations, Enquiries, Blog, Resources, and Newsletter sections. Event registrations can be filtered, reviewed, updated (`Registered`, `Confirmed`, `Checked in`, `Cancelled`), and exported as CSV. Blog posts can be saved as drafts, previewed, and published. Books, audio files, and YouTube videos can be added, edited, unpublished, or deleted.
+Visit `/admin` and sign in. The workspace has Overview, Registrations, Enquiries, Blog, Resources, and Newsletter sections. Event registrations track `Physical` vs. `Virtual` attendance (capped at 50 non-cancelled physical seats for The Next Gen Leadership Conference, automatically switching overflow registrations to virtual), can be filtered, reviewed, updated (`Registered`, `Confirmed`, `Checked in`, `Cancelled`), deleted individually or in bulk by staff, and exported as CSV. Blog posts can be saved as drafts, previewed, and published. Books, audio files, and YouTube videos can be added, edited, unpublished, or deleted.
 
 The first time you open **Resources → Books**, choose **Import existing books** to copy the current project PDFs into Supabase Storage and update their records. It is safe to retry: already imported files are skipped. New book PDFs and audio uploads must be 100 MB or smaller; supported types are PDF and common browser audio formats. Video messages use YouTube URLs.
 

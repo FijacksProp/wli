@@ -305,6 +305,7 @@ function ProgramDetail() {
               eventName={program.name}
               eventMonth={event.month}
               registrationNote={event.registrationNote}
+              physicalSeatLimit={event.physicalSeatLimit}
             />
           )}
         </div>

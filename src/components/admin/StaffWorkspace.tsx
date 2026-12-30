@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   deleteBlogPost,
   deleteContentFile,
+  deleteEventRegistrations,
   deleteResource,
   listBlogPosts,
   listCrmEnquiries,
@@ -40,11 +41,13 @@ import {
   type CrmEnquiry,
   type CrmEventRegistration,
   type CrmSession,
+  type EventAttendanceMode,
   type EventRegistrationStatus,
   type NewsletterSubscriber,
   type WliBookCategory,
   type WliResource,
 } from "@/lib/crm-api";
+import { FEATURED_EVENT_PROGRAM } from "@/lib/content";
 import { downloadCsv } from "@/lib/csv";
 import { unsubscribeNewsletterSubscriber } from "@/lib/newsletter-server";
 
@@ -220,6 +223,11 @@ export function StaffWorkspace({
             onUpdate={(item) =>
               setRegistrations((list) =>
                 list.map((x) => (x.id === item.id ? item : x)),
+              )
+            }
+            onDelete={(ids) =>
+              setRegistrations((list) =>
+                list.filter((item) => !ids.includes(item.id)),
               )
             }
           />
@@ -847,15 +855,21 @@ function EventRegistrationsSection({
   registrations,
   session,
   onUpdate,
+  onDelete,
 }: {
   registrations: CrmEventRegistration[];
   session: CrmSession;
   onUpdate: (item: CrmEventRegistration) => void;
+  onDelete: (ids: string[]) => void;
 }) {
   const [selected, setSelected] = useState<CrmEventRegistration | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [eventFilter, setEventFilter] = useState("all");
+  const [modeFilter, setModeFilter] = useState("all");
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const eventOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -865,20 +879,90 @@ function EventRegistrationsSection({
     return Array.from(map.entries());
   }, [registrations]);
 
+  const activeScope = useMemo(
+    () =>
+      registrations.filter(
+        (item) =>
+          item.status !== "cancelled" &&
+          (eventFilter === "all" || item.event_slug === eventFilter),
+      ),
+    [registrations, eventFilter],
+  );
+
+  const physicalCount = activeScope.filter(
+    (item) => (item.attendance_mode ?? "virtual") === "physical",
+  ).length;
+  const virtualCount = activeScope.filter(
+    (item) => (item.attendance_mode ?? "virtual") === "virtual",
+  ).length;
+  const physicalLimit = FEATURED_EVENT_PROGRAM.event.physicalSeatLimit ?? 50;
+
   const filtered = useMemo(
     () =>
       registrations.filter((item) => {
+        const mode = item.attendance_mode ?? "virtual";
         if (statusFilter !== "all" && item.status !== statusFilter)
           return false;
         if (eventFilter !== "all" && item.event_slug !== eventFilter)
           return false;
+        if (modeFilter !== "all" && mode !== modeFilter) return false;
         if (!query.trim()) return true;
         const haystack =
-          `${item.full_name} ${item.email} ${item.phone} ${item.school} ${item.class_level} ${item.address} ${item.gender} ${item.age} ${item.event_name}`.toLowerCase();
+          `${item.full_name} ${item.email} ${item.phone} ${item.school} ${item.class_level} ${mode} ${item.address} ${item.gender} ${item.age} ${item.event_name}`.toLowerCase();
         return haystack.includes(query.trim().toLowerCase());
       }),
-    [registrations, statusFilter, eventFilter, query],
+    [registrations, statusFilter, eventFilter, modeFilter, query],
   );
+
+  useEffect(() => {
+    setCheckedIds((prev) =>
+      prev.filter((id) => registrations.some((item) => item.id === id)),
+    );
+  }, [registrations]);
+
+  const visibleCheckedCount = filtered.filter((item) =>
+    checkedIds.includes(item.id),
+  ).length;
+  const allVisibleChecked =
+    filtered.length > 0 && visibleCheckedCount === filtered.length;
+
+  const toggleAllVisible = () => {
+    if (allVisibleChecked) {
+      const visibleIds = new Set(filtered.map((item) => item.id));
+      setCheckedIds((prev) => prev.filter((id) => !visibleIds.has(id)));
+    } else {
+      const next = new Set(checkedIds);
+      for (const item of filtered) next.add(item.id);
+      setCheckedIds(Array.from(next));
+    }
+  };
+
+  const toggleOne = (id: string) => {
+    setCheckedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const handleDelete = async (ids: string[], label: string) => {
+    if (!ids.length) return;
+    if (!window.confirm(label)) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteEventRegistrations(session, ids);
+      onDelete(ids);
+      setCheckedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      if (selected && ids.includes(selected.id)) setSelected(null);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Could not delete registration(s). Confirm the latest Supabase migration has been applied.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const exportCsv = () => {
     const filename =
@@ -890,6 +974,7 @@ function EventRegistrationsSection({
       [
         "Event",
         "Full Name",
+        "Attendance Mode",
         "Gender",
         "Age",
         "Email",
@@ -905,6 +990,9 @@ function EventRegistrationsSection({
       filtered.map((item) => [
         item.event_name,
         item.full_name,
+        (item.attendance_mode ?? "virtual") === "physical"
+          ? "Physical"
+          : "Virtual",
         item.gender,
         item.age,
         item.email,
@@ -928,19 +1016,46 @@ function EventRegistrationsSection({
             Event registrations
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Inspect participant details, update confirmation/check-in status,
-            and export CSV lists.
+            Inspect participant details, update status or attendance mode,
+            remove test entries, and export CSV lists.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={exportCsv}
-          disabled={!filtered.length}
-        >
-          <Download className="size-4" aria-hidden /> Export CSV
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {checkedIds.length > 0 && (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={() =>
+                void handleDelete(
+                  checkedIds,
+                  `Permanently delete ${checkedIds.length} selected registration${checkedIds.length === 1 ? "" : "s"}? This cannot be undone.`,
+                )
+              }
+            >
+              <Trash2 className="size-4" aria-hidden /> Delete selected (
+              {checkedIds.length})
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={exportCsv}
+            disabled={!filtered.length}
+          >
+            <Download className="size-4" aria-hidden /> Export CSV
+          </Button>
+        </div>
       </div>
+
+      {deleteError && (
+        <p
+          role="alert"
+          className="mt-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          {deleteError}
+        </p>
+      )}
 
       <div className="mt-5 flex flex-wrap gap-2">
         <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
@@ -972,6 +1087,16 @@ function EventRegistrationsSection({
           </select>
         )}
         <select
+          aria-label="Filter by attendance mode"
+          value={modeFilter}
+          onChange={(e) => setModeFilter(e.target.value)}
+          className="h-10 rounded-md border border-input bg-white px-3 text-sm"
+        >
+          <option value="all">All modes</option>
+          <option value="physical">Physical</option>
+          <option value="virtual">Virtual</option>
+        </select>
+        <select
           aria-label="Filter by registration status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -986,71 +1111,133 @@ function EventRegistrationsSection({
         </select>
       </div>
 
-      <p className="mt-4 text-sm text-muted-foreground">
-        {filtered.length} registration{filtered.length === 1 ? "" : "s"}
-      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-muted-foreground">
+          {filtered.length} registration{filtered.length === 1 ? "" : "s"}
+        </span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${physicalCount >= physicalLimit ? "bg-amber-50 text-amber-800" : "bg-purple-50 text-purple-800"}`}
+        >
+          Physical: {physicalCount} / {physicalLimit}
+        </span>
+        <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700">
+          Virtual: {virtualCount}
+        </span>
+      </div>
 
       <div className="mt-3 overflow-x-auto rounded-lg border border-border bg-white">
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <table className="w-full min-w-[920px] text-left text-sm">
           <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
+              <th className="w-10 px-4 py-3">
+                <input
+                  type="checkbox"
+                  aria-label="Select all visible registrations"
+                  checked={allVisibleChecked}
+                  onChange={toggleAllVisible}
+                  disabled={!filtered.length}
+                  className="size-4 accent-[var(--color-primary)]"
+                />
+              </th>
               <th className="px-4 py-3 font-semibold">Participant</th>
+              <th className="px-4 py-3 font-semibold">Attendance</th>
               <th className="px-4 py-3 font-semibold">Contact</th>
               <th className="px-4 py-3 font-semibold">School &amp; Class</th>
-              <th className="px-4 py-3 font-semibold">Address</th>
               <th className="px-4 py-3 font-semibold">Status</th>
               <th className="px-4 py-3 font-semibold">Registered</th>
+              <th className="w-12 px-4 py-3">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {filtered.map((item) => (
-              <tr
-                key={item.id}
-                tabIndex={0}
-                onClick={() => setSelected(item)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSelected(item);
-                  }
-                }}
-                className="cursor-pointer hover:bg-purple-50/40 focus:bg-purple-50/40"
-              >
-                <td className="max-w-56 px-4 py-3">
-                  <span className="block truncate font-semibold">
-                    {item.full_name}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {item.gender} · Age {item.age}
-                  </span>
-                </td>
-                <td className="max-w-52 px-4 py-3">
-                  <span className="block truncate">{item.email}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {item.phone}
-                  </span>
-                </td>
-                <td className="max-w-52 px-4 py-3">
-                  <span className="block truncate font-medium">
-                    {item.school}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {item.class_level}
-                  </span>
-                </td>
-                <td className="max-w-56 px-4 py-3">
-                  <span className="line-clamp-2 text-muted-foreground">
-                    {item.address}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={item.status} />
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                  {new Date(item.created_at).toLocaleDateString()}
-                </td>
-              </tr>
-            ))}
+            {filtered.map((item) => {
+              const mode = item.attendance_mode ?? "virtual";
+              const isChecked = checkedIds.includes(item.id);
+              return (
+                <tr
+                  key={item.id}
+                  tabIndex={0}
+                  onClick={() => setSelected(item)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelected(item);
+                    }
+                  }}
+                  className={`cursor-pointer hover:bg-purple-50/40 focus:bg-purple-50/40 ${isChecked ? "bg-purple-50/30" : ""}`}
+                >
+                  <td
+                    className="px-4 py-3"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.full_name}`}
+                      checked={isChecked}
+                      onChange={() => toggleOne(item.id)}
+                      className="size-4 accent-[var(--color-primary)]"
+                    />
+                  </td>
+                  <td className="max-w-52 px-4 py-3">
+                    <span className="block truncate font-semibold">
+                      {item.full_name}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.gender} · Age {item.age}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${mode === "physical" ? "bg-purple-50 text-purple-800" : "bg-sky-50 text-sky-800"}`}
+                    >
+                      {mode === "physical" ? "Physical" : "Virtual"}
+                    </span>
+                  </td>
+                  <td className="max-w-52 px-4 py-3">
+                    <span className="block truncate">{item.email}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.phone}
+                    </span>
+                  </td>
+                  <td className="max-w-52 px-4 py-3">
+                    <span className="block truncate font-medium">
+                      {item.school}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.class_level}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <StatusBadge status={item.status} />
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                    {new Date(item.created_at).toLocaleDateString()}
+                  </td>
+                  <td
+                    className="px-4 py-3 text-right"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 text-muted-foreground hover:text-destructive"
+                      aria-label={`Delete ${item.full_name}`}
+                      disabled={deleting}
+                      onClick={() =>
+                        void handleDelete(
+                          [item.id],
+                          `Permanently delete ${item.full_name}'s registration? This cannot be undone.`,
+                        )
+                      }
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {filtered.length === 0 && (
@@ -1064,11 +1251,18 @@ function EventRegistrationsSection({
         <RegistrationDetail
           registration={selected}
           session={session}
+          deleting={deleting}
           onClose={() => setSelected(null)}
           onSaved={(updated) => {
             onUpdate(updated);
             setSelected(updated);
           }}
+          onDelete={(id, name) =>
+            void handleDelete(
+              [id],
+              `Permanently delete ${name}'s registration? This cannot be undone.`,
+            )
+          }
         />
       )}
     </section>
@@ -1078,21 +1272,30 @@ function EventRegistrationsSection({
 function RegistrationDetail({
   registration,
   session,
+  deleting,
   onClose,
   onSaved,
+  onDelete,
 }: {
   registration: CrmEventRegistration;
   session: CrmSession;
+  deleting: boolean;
   onClose: () => void;
   onSaved: (item: CrmEventRegistration) => void;
+  onDelete: (id: string, name: string) => void;
 }) {
+  const initialMode: EventAttendanceMode =
+    registration.attendance_mode ?? "virtual";
   const [status, setStatus] = useState(registration.status);
+  const [attendanceMode, setAttendanceMode] =
+    useState<EventAttendanceMode>(initialMode);
   const [notes, setNotes] = useState(registration.internal_notes);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     setStatus(registration.status);
+    setAttendanceMode(registration.attendance_mode ?? "virtual");
     setNotes(registration.internal_notes);
   }, [registration]);
 
@@ -1201,6 +1404,19 @@ function RegistrationDetail({
 
         <div className="mt-6 space-y-4">
           <label className="block text-sm font-semibold">
+            Attendance mode
+            <select
+              value={attendanceMode}
+              onChange={(e) =>
+                setAttendanceMode(e.target.value as EventAttendanceMode)
+              }
+              className="mt-2 h-11 w-full rounded-md border border-input bg-white px-3 font-normal"
+            >
+              <option value="physical">Physical (In person)</option>
+              <option value="virtual">Virtual (Online)</option>
+            </select>
+          </label>
+          <label className="block text-sm font-semibold">
             Status
             <select
               value={status}
@@ -1231,38 +1447,51 @@ function RegistrationDetail({
               {error}
             </p>
           )}
-          <Button
-            disabled={
-              busy ||
-              (status === registration.status &&
-                notes === registration.internal_notes)
-            }
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                const [updated] = await updateEventRegistration(
-                  session,
-                  registration.id,
-                  {
-                    status,
-                    internal_notes: notes,
-                  },
-                );
-                if (updated) onSaved(updated);
-              } catch (e) {
-                setError(
-                  e instanceof Error
-                    ? e.message
-                    : "Could not save registration.",
-                );
-              } finally {
-                setBusy(false);
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Button
+              disabled={
+                busy ||
+                (status === registration.status &&
+                  attendanceMode === initialMode &&
+                  notes === registration.internal_notes)
               }
-            }}
-          >
-            {busy ? "Saving…" : "Save changes"}
-          </Button>
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  const [updated] = await updateEventRegistration(
+                    session,
+                    registration.id,
+                    {
+                      status,
+                      attendance_mode: attendanceMode,
+                      internal_notes: notes,
+                    },
+                  );
+                  if (updated) onSaved(updated);
+                } catch (e) {
+                  setError(
+                    e instanceof Error
+                      ? e.message
+                      : "Could not save registration.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
+              disabled={deleting}
+              onClick={() => onDelete(registration.id, registration.full_name)}
+            >
+              <Trash2 className="size-4" aria-hidden /> Delete registration
+            </Button>
+          </div>
         </div>
       </section>
     </div>

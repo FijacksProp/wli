@@ -15,6 +15,7 @@ const validRegistration = {
   phone: "+234 803 123 4567",
   school: "Kings College Lagos",
   classLevel: "SS 2",
+  attendanceMode: "physical",
   address: "14 Adeola Odeku Street, Victoria Island, Lagos",
   notes: "",
 };
@@ -49,7 +50,7 @@ describe("email rule", () => {
 });
 
 describe("event registration rules", () => {
-  it("requires fullName, gender, age, email, phone, school, classLevel and address", () => {
+  it("requires fullName, gender, age, email, phone, school, classLevel, attendanceMode and address", () => {
     const errors = validateEventRegistration({
       fullName: " ",
       gender: "",
@@ -58,12 +59,14 @@ describe("event registration rules", () => {
       phone: "",
       school: "",
       classLevel: "",
+      attendanceMode: "",
       address: "",
       notes: "",
     });
     expect(Object.keys(errors).sort()).toEqual([
       "address",
       "age",
+      "attendanceMode",
       "classLevel",
       "email",
       "fullName",
@@ -73,19 +76,24 @@ describe("event registration rules", () => {
     ]);
   });
 
-  it("accepts a valid registration without optional notes", () => {
+  it("accepts a valid registration for both physical and virtual modes", () => {
     expect(validateEventRegistration(validRegistration)).toEqual({});
+    expect(
+      validateEventRegistration({ ...validRegistration, attendanceMode: "virtual" }),
+    ).toEqual({});
   });
 
-  it("rejects invalid phone numbers, gender, and out-of-range age", () => {
+  it("rejects invalid phone numbers, gender, attendanceMode, and out-of-range age", () => {
     const errors = validateEventRegistration({
       ...validRegistration,
       phone: "abc",
       gender: "Unknown",
+      attendanceMode: "hybrid",
       age: "3",
     });
     expect(errors.phone).toBeDefined();
     expect(errors.gender).toBeDefined();
+    expect(errors.attendanceMode).toBeDefined();
     expect(errors.age).toBeDefined();
   });
 

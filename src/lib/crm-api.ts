@@ -34,6 +34,8 @@ export type EventRegistrationStatus =
   | "checked_in"
   | "cancelled";
 
+export type EventAttendanceMode = "physical" | "virtual";
+
 export type CrmEventRegistration = {
   id: string;
   event_slug: string;
@@ -45,6 +47,7 @@ export type CrmEventRegistration = {
   phone: string;
   school: string;
   class_level: string;
+  attendance_mode?: EventAttendanceMode;
   address: string;
   notes: string;
   status: EventRegistrationStatus;
@@ -271,20 +274,42 @@ export async function listEventRegistrations(session: CrmSession) {
   const pageSize = 500;
   const registrations: CrmEventRegistration[] = [];
   for (let offset = 0; ; offset += pageSize) {
-    const page = await api<CrmEventRegistration[]>(
-      `/rest/v1/wli_event_registrations?select=id,event_slug,event_name,full_name,gender,age,email,phone,school,class_level,address,notes,status,internal_notes,created_at,updated_at&order=created_at.desc&limit=${pageSize}&offset=${offset}`,
-      {},
-      session.access_token,
-    );
-    registrations.push(...page);
-    if (page.length < pageSize) return registrations;
+    try {
+      const page = await api<CrmEventRegistration[]>(
+        `/rest/v1/wli_event_registrations?select=id,event_slug,event_name,full_name,gender,age,email,phone,school,class_level,attendance_mode,address,notes,status,internal_notes,created_at,updated_at&order=created_at.desc&limit=${pageSize}&offset=${offset}`,
+        {},
+        session.access_token,
+      );
+      registrations.push(...page);
+      if (page.length < pageSize) return registrations;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!message.includes("attendance_mode")) throw error;
+      const legacyPage = await api<CrmEventRegistration[]>(
+        `/rest/v1/wli_event_registrations?select=id,event_slug,event_name,full_name,gender,age,email,phone,school,class_level,address,notes,status,internal_notes,created_at,updated_at&order=created_at.desc&limit=${pageSize}&offset=${offset}`,
+        {},
+        session.access_token,
+      );
+      registrations.push(
+        ...legacyPage.map((item) => ({
+          ...item,
+          attendance_mode: "virtual" as const,
+        })),
+      );
+      if (legacyPage.length < pageSize) return registrations;
+    }
   }
 }
 
 export function updateEventRegistration(
   session: CrmSession,
   id: string,
-  updates: Pick<CrmEventRegistration, "status" | "internal_notes">,
+  updates: Partial<
+    Pick<
+      CrmEventRegistration,
+      "status" | "internal_notes" | "attendance_mode"
+    >
+  >,
 ) {
   return api<CrmEventRegistration[]>(
     `/rest/v1/wli_event_registrations?id=eq.${encodeURIComponent(id)}&select=*`,
@@ -297,6 +322,44 @@ export function updateEventRegistration(
   );
 }
 
+export function deleteEventRegistrations(
+  session: CrmSession,
+  ids: readonly string[],
+) {
+  if (!ids.length) return Promise.resolve();
+  const list = ids.map((id) => encodeURIComponent(id)).join(",");
+  return api<void>(
+    `/rest/v1/wli_event_registrations?id=in.(${list})`,
+    {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    },
+    session.access_token,
+  );
+}
+
+export async function isEventPhysicalAvailable(
+  eventSlug: string,
+  limit = 50,
+): Promise<boolean> {
+  if (!isCrmConfigured) return true;
+  try {
+    const result = await api<boolean>(
+      "/rest/v1/rpc/is_event_physical_available",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          p_event_slug: eventSlug,
+          p_limit: limit,
+        }),
+      },
+    );
+    return result !== false;
+  } catch {
+    return true;
+  }
+}
+
 export async function submitEventRegistration(registration: {
   event_slug: string;
   event_name: string;
@@ -307,25 +370,40 @@ export async function submitEventRegistration(registration: {
   phone: string;
   school: string;
   class_level: string;
+  attendance_mode: EventAttendanceMode;
   address: string;
   notes: string;
 }) {
   const { apiUrl, anonKey } = requireConfig();
-  const response = await fetch(`${apiUrl}/rest/v1/wli_event_registrations`, {
-    method: "POST",
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
-    },
-    body: JSON.stringify({ ...registration, source: "website" }),
-  });
+  const postRegistration = (payload: Record<string, unknown>) =>
+    fetch(`${apiUrl}/rest/v1/wli_event_registrations`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({ ...payload, source: "website" }),
+    });
+
+  let response = await postRegistration(registration);
   if (response.ok) return;
 
-  const details = await response.json().catch(() => null);
-  const message =
-    typeof details?.message === "string" ? details.message : "";
+  let details = await response.json().catch(() => null);
+  let message = typeof details?.message === "string" ? details.message : "";
+
+  const isMissingAttendanceColumn =
+    details?.code === "PGRST204" ||
+    (message.includes("attendance_mode") && message.includes("column"));
+  if (isMissingAttendanceColumn) {
+    const { attendance_mode: _ignored, ...legacyPayload } = registration;
+    response = await postRegistration(legacyPayload);
+    if (response.ok) return;
+    details = await response.json().catch(() => null);
+    message = typeof details?.message === "string" ? details.message : "";
+  }
+
   const isMissingTable =
     response.status === 404 ||
     details?.code === "PGRST205" ||
@@ -335,6 +413,7 @@ export async function submitEventRegistration(registration: {
     // Fallback to crm_enquiries until the wli_event_registrations migration is applied.
     const fallbackLines = [
       `[Event Registration: ${registration.event_name}]`,
+      `Attendance: ${registration.attendance_mode === "physical" ? "Physical" : "Virtual"}`,
       `Gender: ${registration.gender}`,
       `Age: ${registration.age}`,
       `School / Organization: ${registration.school}`,

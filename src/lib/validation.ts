@@ -41,6 +41,9 @@ export function validateContact(values: ContactValues): ContactErrors {
 
 export const GENDERS = ["Female", "Male", "Prefer not to say"] as const;
 
+export const ATTENDANCE_MODES = ["physical", "virtual"] as const;
+export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
+
 export const CLASS_LEVELS = [
   "JSS 1 – JSS 3",
   "SS 1",
@@ -58,6 +61,7 @@ export type EventRegistrationValues = {
   phone: string;
   school: string;
   classLevel: string;
+  attendanceMode: string;
   address: string;
   notes: string;
 };
@@ -96,6 +100,10 @@ export function validateEventRegistration(values: EventRegistrationValues): Even
 
   if (!CLASS_LEVELS.includes(values.classLevel as (typeof CLASS_LEVELS)[number])) {
     errors.classLevel = "Select a class or grade level.";
+  }
+
+  if (!ATTENDANCE_MODES.includes(values.attendanceMode as AttendanceMode)) {
+    errors.attendanceMode = "Select how you will attend.";
   }
 
   const address = values.address.trim();

@@ -136,6 +136,7 @@ export type ProgramEvent = {
   advertBody: string;
   ctaLabel: string;
   registrationNote: string;
+  physicalSeatLimit?: number;
 };
 
 export type Program = {
@@ -230,6 +231,7 @@ export const PROGRAMS: Program[] = [
       ctaLabel: "Register Now",
       registrationNote:
         "Complete the form below to register for The Next Gen Leadership Conference on 27th January, 2027 at Hillcity Hall, Graceland Tanke, Ilorin.",
+      physicalSeatLimit: 50,
     },
   },
   {

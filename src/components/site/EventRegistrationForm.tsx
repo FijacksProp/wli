@@ -1,11 +1,16 @@
 import { AlertCircle, CalendarCheck2, CheckCircle2, Mail } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ORG } from "@/lib/content";
-import { isCrmConfigured, submitEventRegistration } from "@/lib/crm-api";
+import {
+  isCrmConfigured,
+  isEventPhysicalAvailable,
+  submitEventRegistration,
+  type EventAttendanceMode,
+} from "@/lib/crm-api";
 import { cn } from "@/lib/utils";
 import {
   CLASS_LEVELS,
@@ -15,6 +20,8 @@ import {
   type EventRegistrationValues,
 } from "@/lib/validation";
 
+const MIN_SUBMIT_DELAY_MS = 2500;
+
 const EMPTY: EventRegistrationValues = {
   fullName: "",
   gender: "",
@@ -23,12 +30,17 @@ const EMPTY: EventRegistrationValues = {
   phone: "",
   school: "",
   classLevel: "",
+  attendanceMode: "",
   address: "",
   notes: "",
 };
 
 const selectClassName =
   "flex h-12 w-full rounded-md border border-input bg-card px-4 py-2 text-base text-foreground transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/25 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
+
+function formatAttendanceLabel(mode: string) {
+  return mode === "physical" ? "Physical" : "Virtual";
+}
 
 function formatRegistrationMessage(
   eventName: string,
@@ -37,6 +49,7 @@ function formatRegistrationMessage(
 ) {
   const lines = [
     `[Event Registration: ${eventName} — ${eventMonth}]`,
+    `Attendance: ${formatAttendanceLabel(values.attendanceMode)}`,
     `Gender: ${values.gender}`,
     `Age: ${values.age.trim()}`,
     `School / Organization: ${values.school.trim()}`,
@@ -53,11 +66,13 @@ export function EventRegistrationForm({
   eventName,
   eventMonth,
   registrationNote,
+  physicalSeatLimit,
 }: {
   eventSlug: string;
   eventName: string;
   eventMonth: string;
   registrationNote: string;
+  physicalSeatLimit?: number | undefined;
 }) {
   const [values, setValues] = useState<EventRegistrationValues>(EMPTY);
   const [errors, setErrors] = useState<EventRegistrationErrors>({});
@@ -66,28 +81,96 @@ export function EventRegistrationForm({
   >({});
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [submittedLive, setSubmittedLive] = useState(false);
+  const [submittedMode, setSubmittedMode] =
+    useState<EventAttendanceMode>("virtual");
   const [showSummary, setShowSummary] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [physicalAvailable, setPhysicalAvailable] = useState<boolean | null>(
+    () => {
+      if (!physicalSeatLimit) return false;
+      return isCrmConfigured ? null : true;
+    },
+  );
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
+  const formLoadedAtRef = useRef<number>(Date.now());
+
+  const refreshPhysicalAvailability = useCallback(async () => {
+    if (!physicalSeatLimit) {
+      setPhysicalAvailable(false);
+      return;
+    }
+    if (!isCrmConfigured) {
+      setPhysicalAvailable(true);
+      return;
+    }
+    const available = await isEventPhysicalAvailable(
+      eventSlug,
+      physicalSeatLimit,
+    );
+    setPhysicalAvailable(available);
+    if (!available) {
+      setValues((prev) =>
+        prev.attendanceMode === "virtual"
+          ? prev
+          : { ...prev, attendanceMode: "virtual" },
+      );
+      setErrors((prev) => {
+        if (!prev.attendanceMode) return prev;
+        const next = { ...prev };
+        delete next.attendanceMode;
+        return next;
+      });
+    }
+  }, [eventSlug, physicalSeatLimit]);
+
+  useEffect(() => {
+    let active = true;
+    if (!physicalSeatLimit) {
+      setPhysicalAvailable(false);
+      return;
+    }
+    if (!isCrmConfigured) {
+      setPhysicalAvailable(true);
+      return;
+    }
+    isEventPhysicalAvailable(eventSlug, physicalSeatLimit).then((available) => {
+      if (!active) return;
+      setPhysicalAvailable(available);
+      if (!available) {
+        setValues((prev) => ({ ...prev, attendanceMode: "virtual" }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [eventSlug, physicalSeatLimit]);
+
+  const showAttendanceDropdown =
+    Boolean(physicalSeatLimit) && physicalAvailable === true;
+
+  const normalizeValues = (raw: EventRegistrationValues) =>
+    showAttendanceDropdown ? raw : { ...raw, attendanceMode: "virtual" };
 
   const update = (key: keyof EventRegistrationValues, value: string) => {
     const next = { ...values, [key]: value };
     setValues(next);
     if (touched[key] || errors[key]) {
-      setErrors(validateEventRegistration(next));
+      setErrors(validateEventRegistration(normalizeValues(next)));
     }
   };
 
   const blur = (key: keyof EventRegistrationValues) => {
     setTouched((prev) => ({ ...prev, [key]: true }));
-    const all = validateEventRegistration(values);
+    const all = validateEventRegistration(normalizeValues(values));
     setErrors((prev) => ({ ...prev, [key]: all[key] }));
   };
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const all = validateEventRegistration(values);
+    const effectiveValues = normalizeValues(values);
+    const all = validateEventRegistration(effectiveValues);
     setErrors(all);
     setTouched({
       fullName: true,
@@ -97,6 +180,7 @@ export function EventRegistrationForm({
       phone: true,
       school: true,
       classLevel: true,
+      attendanceMode: true,
       address: true,
       notes: true,
     });
@@ -106,11 +190,27 @@ export function EventRegistrationForm({
       return;
     }
 
+    const mode: EventAttendanceMode =
+      effectiveValues.attendanceMode === "physical" ? "physical" : "virtual";
+
+    // Zero-friction bot guard: quietly acknowledge honeypot or instant submits without storing.
+    if (
+      honeypot.trim() !== "" ||
+      Date.now() - formLoadedAtRef.current < MIN_SUBMIT_DELAY_MS
+    ) {
+      setSubmittedMode(mode);
+      setSubmittedLive(isCrmConfigured);
+      setStatus("done");
+      requestAnimationFrame(() => doneRef.current?.focus());
+      return;
+    }
+
     setShowSummary(false);
     setSubmitError("");
     setStatus("sending");
 
     if (!isCrmConfigured) {
+      setSubmittedMode(mode);
       setSubmittedLive(false);
       setStatus("done");
       requestAnimationFrame(() => doneRef.current?.focus());
@@ -121,18 +221,21 @@ export function EventRegistrationForm({
       await submitEventRegistration({
         event_slug: eventSlug,
         event_name: eventName,
-        full_name: values.fullName.trim(),
-        gender: values.gender,
-        age: Number(values.age.trim()),
-        email: values.email.trim(),
-        phone: values.phone.trim(),
-        school: values.school.trim(),
-        class_level: values.classLevel,
-        address: values.address.trim(),
-        notes: values.notes.trim(),
+        full_name: effectiveValues.fullName.trim(),
+        gender: effectiveValues.gender,
+        age: Number(effectiveValues.age.trim()),
+        email: effectiveValues.email.trim(),
+        phone: effectiveValues.phone.trim(),
+        school: effectiveValues.school.trim(),
+        class_level: effectiveValues.classLevel,
+        attendance_mode: mode,
+        address: effectiveValues.address.trim(),
+        notes: effectiveValues.notes.trim(),
       });
+      setSubmittedMode(mode);
       setSubmittedLive(true);
       setStatus("done");
+      void refreshPhysicalAvailability();
       requestAnimationFrame(() => doneRef.current?.focus());
     } catch (error) {
       setStatus("idle");
@@ -148,11 +251,12 @@ export function EventRegistrationForm({
     Object.keys(errors) as (keyof EventRegistrationValues)[]
   ).filter((k) => errors[k]);
 
+  const effectiveForMailto = normalizeValues(values);
   const mailtoBody = encodeURIComponent(
     `${formatRegistrationMessage(
       eventName,
       eventMonth,
-      values,
+      effectiveForMailto,
     )}\nParticipant Name: ${values.fullName.trim()}\nEmail: ${values.email.trim()}\nPhone: ${values.phone.trim()}`,
   );
   const mailtoSubject = encodeURIComponent(
@@ -184,7 +288,9 @@ export function EventRegistrationForm({
           </h3>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
             {submittedLive
-              ? `Your registration for ${eventName} (${eventMonth}) has been received. Confirmed date, time, and venue updates will be sent to ${values.email.trim()}.`
+              ? submittedMode === "physical"
+                ? `Your physical attendance registration for ${eventName} (${eventMonth}) has been received. Further details will be sent to ${values.email.trim()}.`
+                : `Your virtual attendance registration for ${eventName} (${eventMonth}) has been received. Joining details will be sent to ${values.email.trim()}.`
               : `Your details for ${eventName} (${eventMonth}) have been validated in this preview. Because no live registration backend is connected in this environment, please send your registration email below so our team can confirm your seat.`}
           </p>
 
@@ -199,6 +305,14 @@ export function EventRegistrationForm({
             </div>
             <div>
               <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Attendance
+              </dt>
+              <dd className="mt-1 font-medium text-purple">
+                {formatAttendanceLabel(submittedMode)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 Gender · Age
               </dt>
               <dd className="mt-1 font-medium text-purple">
@@ -207,18 +321,18 @@ export function EventRegistrationForm({
             </div>
             <div>
               <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                School / Organization
-              </dt>
-              <dd className="mt-1 font-medium text-purple">
-                {values.school.trim()}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 Class level
               </dt>
               <dd className="mt-1 font-medium text-purple">
                 {values.classLevel}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                School / Organization
+              </dt>
+              <dd className="mt-1 font-medium text-purple">
+                {values.school.trim()}
               </dd>
             </div>
             <div className="sm:col-span-2">
@@ -245,10 +359,18 @@ export function EventRegistrationForm({
               type="button"
               variant="outline"
               onClick={() => {
-                setValues(EMPTY);
+                setValues(
+                  physicalAvailable === false
+                    ? { ...EMPTY, attendanceMode: "virtual" }
+                    : EMPTY,
+                );
                 setErrors({});
                 setTouched({});
+                setHoneypot("");
+                setSubmitError("");
+                formLoadedAtRef.current = Date.now();
                 setStatus("idle");
+                void refreshPhysicalAvailability();
               }}
             >
               Register another participant
@@ -322,6 +444,22 @@ export function EventRegistrationForm({
             </div>
           )}
 
+          <div
+            className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"
+            aria-hidden="true"
+          >
+            <label htmlFor="reg-website">Leave this field empty</label>
+            <input
+              id="reg-website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+
           <div className="mt-7 grid gap-6 sm:grid-cols-2">
             <Field
               id="fullName"
@@ -339,7 +477,9 @@ export function EventRegistrationForm({
                 onBlur={() => blur("fullName")}
                 aria-invalid={!!errors.fullName}
                 aria-required
-                aria-describedby={errors.fullName ? "reg-fullName-err" : undefined}
+                aria-describedby={
+                  errors.fullName ? "reg-fullName-err" : undefined
+                }
               />
             </Field>
 
@@ -359,7 +499,11 @@ export function EventRegistrationForm({
               >
                 <option value="">Select gender…</option>
                 {GENDERS.map((gender) => (
-                  <option key={gender} value={gender} className="text-foreground">
+                  <option
+                    key={gender}
+                    value={gender}
+                    className="text-foreground"
+                  >
                     {gender}
                   </option>
                 ))}
@@ -401,7 +545,9 @@ export function EventRegistrationForm({
                 onBlur={() => blur("email")}
                 aria-invalid={!!errors.email}
                 aria-required
-                aria-describedby={errors.email ? "reg-email-err" : "reg-email-hint"}
+                aria-describedby={
+                  errors.email ? "reg-email-err" : "reg-email-hint"
+                }
               />
             </Field>
 
@@ -474,6 +620,42 @@ export function EventRegistrationForm({
               </select>
             </Field>
 
+            {showAttendanceDropdown && (
+              <Field
+                id="attendanceMode"
+                label="Attendance"
+                required
+                error={errors.attendanceMode}
+                className="sm:col-span-2"
+              >
+                <select
+                  id="reg-attendanceMode"
+                  value={values.attendanceMode}
+                  onChange={(e) => update("attendanceMode", e.target.value)}
+                  onBlur={() => blur("attendanceMode")}
+                  aria-invalid={!!errors.attendanceMode}
+                  aria-required
+                  aria-describedby={
+                    errors.attendanceMode
+                      ? "reg-attendanceMode-err"
+                      : undefined
+                  }
+                  className={cn(
+                    selectClassName,
+                    !values.attendanceMode && "text-muted-foreground",
+                  )}
+                >
+                  <option value="">Select how you will attend…</option>
+                  <option value="physical" className="text-foreground">
+                    Physical (In person)
+                  </option>
+                  <option value="virtual" className="text-foreground">
+                    Virtual (Online)
+                  </option>
+                </select>
+              </Field>
+            )}
+
             <Field
               id="address"
               label="Address"
@@ -490,7 +672,9 @@ export function EventRegistrationForm({
                 onBlur={() => blur("address")}
                 aria-invalid={!!errors.address}
                 aria-required
-                aria-describedby={errors.address ? "reg-address-err" : undefined}
+                aria-describedby={
+                  errors.address ? "reg-address-err" : undefined
+                }
               />
             </Field>
 
@@ -509,7 +693,9 @@ export function EventRegistrationForm({
                 onChange={(e) => update("notes", e.target.value)}
                 onBlur={() => blur("notes")}
                 aria-invalid={!!errors.notes}
-                aria-describedby={errors.notes ? "reg-notes-err" : "reg-notes-hint"}
+                aria-describedby={
+                  errors.notes ? "reg-notes-err" : "reg-notes-hint"
+                }
               />
             </Field>
           </div>
